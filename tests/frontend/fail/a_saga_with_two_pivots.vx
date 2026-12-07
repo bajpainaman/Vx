@@ -1,0 +1,40 @@
+//===- a_saga_with_two_pivots.vx - Vx Compiler -----------------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A saga has exactly one pivot: the one step that cannot be undone. This program marks two
+// steps as the pivot.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+Memory SOLANA {
+  scope: device
+}
+Topology Solana {
+  memory: Memory::SOLANA, chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+}
+
+fn main() -> i32 {
+  spawn on(Chain::Base) undoable level(unsettled) {
+    let locked : u64 = 100;
+  }
+  spawn on(Chain::Solana) pivot {
+    let paid : u64 = 100;
+  }
+  // CHECK: Error[E6044] at {{.*}}a_saga_with_two_pivots.vx:35:3: this is a second pivot. A saga has exactly one pivot: the one step that cannot be undone. The first pivot is at line 31
+  spawn on(Chain::Base) pivot {
+    let released : u64 = 100;
+  }
+  return 0;
+}
+// CHECK: 1 error(s) emitted

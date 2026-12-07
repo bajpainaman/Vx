@@ -1,0 +1,41 @@
+//===- a_chain_step_outside_main.vx - Vx Compiler --------------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// The compiler checks the steps of a saga together, so every step on a chain must be in
+// `main`. This program puts a step in another function.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+Memory SOLANA {
+  scope: device
+}
+Topology Solana {
+  memory: Memory::SOLANA, chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+}
+
+fn pay() -> i32 {
+  // CHECK: Error[E6044] at {{.*}}a_chain_step_outside_main.vx:29:3: a step on a chain must be in `main`, so that the compiler checks all the steps of the saga together
+  spawn on(Chain::Solana) pivot {
+    let paid : u64 = 100;
+  }
+  return 0;
+}
+
+fn main() -> i32 {
+  spawn on(Chain::Base) undoable level(fresh) {
+    let locked : u64 = 100;
+  }
+  return pay();
+}
+// CHECK: 1 error(s) emitted

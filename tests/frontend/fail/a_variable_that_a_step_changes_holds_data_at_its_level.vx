@@ -1,0 +1,32 @@
+//===- a_variable_that_a_step_changes_holds_data_at_its_level.vx -*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A step that changes a variable of `main` gives it data at the level of the step. Only a
+// chain that can see the memory of the host can change a variable of `main`, so `Base` lists
+// that memory in `visible:`. The pivot reads the variable below its own level.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, visible: [Memory::BASE, Memory::CPU_DRAM], chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  let mut seen : u64 = 0;
+  spawn on(Chain::Base) undoable level(fresh) {
+    seen = 1;
+  }
+  spawn on(Chain::Base) pivot {
+    // CHECK: Error[E6045] at {{.*}}a_variable_that_a_step_changes_holds_data_at_its_level.vx:28:22: this step needs data at level `final_settled`, but `seen` holds data at level `fresh` from the step at line 23. Write `allow_weaker` to let this step read weaker data
+    let paid : u64 = seen;
+  }
+  return 0;
+}
+// CHECK: 1 error(s) emitted

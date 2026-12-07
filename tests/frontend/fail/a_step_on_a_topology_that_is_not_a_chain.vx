@@ -1,0 +1,31 @@
+//===- a_step_on_a_topology_that_is_not_a_chain.vx - Vx Compiler -*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A step runs on a chain: a topology whose declaration has a `chain:` field. `Dev` has no such
+// field, and nothing declares `Nowhere`.
+
+Memory DEV {
+  scope: device
+}
+Topology Dev {
+  memory: Memory::DEV
+}
+
+fn main() -> i32 {
+  // CHECK: Error[E6043] at {{.*}}a_step_on_a_topology_that_is_not_a_chain.vx:22:3: `Dev` is not a chain: its `Topology` declaration has no `chain:` field. A step runs only on a chain
+  spawn on(Chain::Dev) undoable level(fresh) {
+    let locked : u64 = 100;
+  }
+  // CHECK: Error[E6043] at {{.*}}a_step_on_a_topology_that_is_not_a_chain.vx:26:3: `Nowhere` names no chain. Declare it as a `Topology` with a `chain:` field
+  spawn on(Chain::Nowhere) undoable level(fresh) {
+    let released : u64 = 100;
+  }
+  return 0;
+}
+// CHECK: 2 error(s) emitted

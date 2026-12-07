@@ -1,0 +1,44 @@
+//===- a_level_follows_the_data.vx - Vx Compiler ----------------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// The result of a step is data at the level of the step, and so is each value made from it:
+// a sum, and a name that a `match` gives to the result. Each step below reads such a value
+// below its own level.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  let quote = spawn on(Chain::Base) undoable level(fresh) {
+    let price : u64 = 7;
+    price
+  };
+  let total : u64 = quote + 1;
+  spawn on(Chain::Base) undoable level(unsettled) {
+    // CHECK: Error[E6045] at {{.*}}a_level_follows_the_data.vx:29:21: this step needs data at level `unsettled`, but `total` holds data at level `fresh` from the step at line 22. Write `allow_weaker` to let this step read weaker data
+    let sum : u64 = total;
+  }
+  match quote {
+    0 => {
+      return 1;
+    },
+    offer => {
+      spawn on(Chain::Base) undoable level(unsettled) {
+        // CHECK: Error[E6045] at {{.*}}a_level_follows_the_data.vx:38:28: this step needs data at level `unsettled`, but `offer` holds data at level `fresh` from the step at line 22. Write `allow_weaker` to let this step read weaker data
+        let amount : u64 = offer;
+      }
+    },
+  }
+  return 0;
+}
+// CHECK: 2 error(s) emitted

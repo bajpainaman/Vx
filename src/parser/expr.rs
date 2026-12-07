@@ -1612,8 +1612,21 @@ impl<'a> Parser<'a> {
                     TokenType::Spawn => {
                         self.consume(&TokenType::On, "Expected 'on' or '{' after 'spawn'")?;
                         self.consume(&TokenType::LeftParen, "Expected '('")?;
-                        let top = self.parse_topology()?;
+                        // `spawn on(Chain::X)` runs a step of a saga on the chain `X`.
+                        let on_chain = matches!(&self.peek().kind,
+                            TokenType::Identifier(s) if *s == "Chain")
+                            && self.peek_n(1).kind == TokenType::DoubleColon;
+                        let top = if on_chain {
+                            self.parse_chain_name()?
+                        } else {
+                            self.parse_topology()?
+                        };
                         self.consume(&TokenType::RightParen, "Expected ')'")?;
+                        let step = if on_chain {
+                            Some(self.parse_chain_step()?)
+                        } else {
+                            None
+                        };
                         self.consume(&TokenType::LeftBrace, "Expected '{'")?;
                         let mut stmts = Vec::new();
                         let mut ret_expr = None;
@@ -1650,6 +1663,7 @@ impl<'a> Parser<'a> {
                                 expansion: self.expansion(),
                             },
                             arrivals: None,
+                            step,
                         });
                         return Ok(self.wrap_try(expr));
                     }

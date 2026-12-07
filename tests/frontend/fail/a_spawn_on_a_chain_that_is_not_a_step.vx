@@ -1,0 +1,27 @@
+//===- a_spawn_on_a_chain_that_is_not_a_step.vx - Vx Compiler ---*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A chain runs code only as a step of a saga. So a spawn on a chain names it with `Chain::`
+// and says the kind of the step.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  // CHECK: Error[E6043] at {{.*}}a_spawn_on_a_chain_that_is_not_a_step.vx:22:3: `Base` is a chain, so code runs on it only as a step. Write `spawn on(Chain::Base)` and the kind of the step, such as `undoable`
+  spawn on(Topology::Base) {
+    let locked : u64 = 100;
+  }
+  return 0;
+}
+// CHECK: 1 error(s) emitted

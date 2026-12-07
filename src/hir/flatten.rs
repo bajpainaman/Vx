@@ -4164,6 +4164,13 @@ impl<'r> Lowerer<'r> {
                 what: "a spawn expression whose region has no value",
             });
         }
+        // No code generator makes code for a chain. The driver refuses the program with a
+        // message, so the parallel compile (`-j`) hands it to the driver.
+        if s.step.is_some() {
+            return Err(Decline::Unsupported {
+                what: "a step on a chain",
+            });
+        }
         let top_id = crate::arch::topology_dispatch_id(&s.top) as u32 as u64;
         let name = self.strings.len() as u64 + 1;
         self.strings.push(s.top.display_name());

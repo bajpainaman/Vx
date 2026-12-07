@@ -1,0 +1,32 @@
+//===- a_program_on_one_chain_needs_no_pivot.vx - Vx Compiler ---*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: vxc %s --print-ast 2>&1 | FileCheck %s
+// CHECK-NOT: Error
+// CHECK: kind: Undoable
+// CHECK-NOT: Error
+//
+// Only a program that runs steps on two or more chains must have a pivot. This program runs
+// its steps on one chain, so it needs none.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  let first = spawn on(Chain::Base) undoable level(fresh) {
+    let n : u64 = 1;
+    n
+  };
+  spawn on(Chain::Base) undoable level(fresh) {
+    let m : u64 = first;
+  }
+  return 0;
+}

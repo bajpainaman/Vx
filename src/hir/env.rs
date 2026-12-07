@@ -2131,6 +2131,10 @@ impl<'a> TypeChecker<'a> {
         let prev_file = std::mem::replace(&mut self.errors.file, func.file.clone());
         let prev_at = std::mem::replace(&mut self.errors.at, func.span);
 
+        // The steps on chains and the saga that they make (E6043 to E6045). It reads the body as
+        // it was written, before the checks below change it.
+        crate::hir::check::saga::check_saga(func, &self.env.topologies, &mut self.errors);
+
         // `main` is the C entry point: its return value is the process exit code,
         // so it must return i32 (#210). A non-i32 `main` is a hard error rather
         // than a silently-discarded value.

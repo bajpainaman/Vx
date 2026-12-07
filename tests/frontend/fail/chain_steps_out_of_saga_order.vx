@@ -1,0 +1,42 @@
+//===- chain_steps_out_of_saga_order.vx - Vx Compiler ----------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// In a saga, every step before the pivot can be undone, and every step after it runs again
+// until it succeeds. This program has a retryable step before the pivot and an undoable step
+// after it.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+Memory SOLANA {
+  scope: device
+}
+Topology Solana {
+  memory: Memory::SOLANA, chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+}
+
+fn main() -> i32 {
+  // CHECK: Error[E6044] at {{.*}}chain_steps_out_of_saga_order.vx:30:3: this step comes before the pivot, so it must be `undoable`: a failure at the pivot must be able to undo it
+  spawn on(Chain::Base) retryable level(fresh) {
+    let locked : u64 = 100;
+  }
+  spawn on(Chain::Solana) pivot {
+    let paid : u64 = 100;
+  }
+  // CHECK: Error[E6044] at {{.*}}chain_steps_out_of_saga_order.vx:37:3: this step comes after the pivot, so it must be `retryable`: after the pivot, the saga cannot go back
+  spawn on(Chain::Base) undoable level(fresh) {
+    let released : u64 = 100;
+  }
+  return 0;
+}
+// CHECK: 2 error(s) emitted

@@ -182,6 +182,12 @@ fn main() -> i32 {
   type or a `transfer`. Name the device instead: `Tensor<f32, [4], Topology::Card[1]>`, or
   `transfer(x, Topology::Card[1])`, which moves `x` into the memory of `Card[1]`.
 
+#### A chain: `chain:`
+
+A topology with a `chain:` field is a chain, named by its CAIP-2 id. Code runs on a chain only as
+a step of a saga, `spawn on(Chain::Base) undoable level(fresh) { .. }`, and the compiler checks
+that the steps make a saga. [`chain_steps.md`](chain_steps.md) gives the rules.
+
 ### 3.2 Topology-Polymorphic Functions
 
 A function can be generic over a topology with a `D: Topology` bound. Inside the signature

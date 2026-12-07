@@ -76,6 +76,7 @@ topology_field ::=
     | "visible" ":" "[" ( memory_space ","? )* "]"
     | "arch" ":" identifier
     | "transfer" memory_space "->" memory_space ( ":" edge_cost )? transfer_marker*
+    | "chain" ":" string_literal                   // the CAIP-2 id of a chain, such as "eip155:8453"
 transfer_marker ::= "relaxed" | "sync" | "copy_engine"
 edge_cost ::= number | rate_literal | "shared"  // a unitless relative cost, a link bandwidth,
                                                 // or a memory that both sides address
@@ -160,6 +161,8 @@ primary_expr ::=
     | "if" "comptime"? expr "{" statement* "}" ( "else" ( "if" primary_expr | "{" statement* "}" ) )?
     | "match" expr "{" ( pattern "=>" ( "{" statement* "}" | statement ) ","? )* "}"
     | "spawn" "on" "(" topology ")" "{" statement* "}"   // routes its body to a topology; yields Pinned<T, topology>
+    | "spawn" "on" "(" "Chain" "::" identifier ")" step_kind step_option* "{" statement* "}"
+                                                         // a step of a saga on a chain; see chain_steps.md
     | "tasks" "{" statement* "}"                         // waits at its end for each task that it started
     | "spawn" "{" statement* "}"                         // a task, only in a `tasks` block; yields Task<T>
     | "transfer" "(" expr "," memory_space ")"
@@ -184,6 +187,11 @@ primary_expr ::=
     | number_literal
     | string_literal
     | identifier
+
+// A step of a saga on a chain. `level` and `allow_weaker` come in any order, each at most once.
+step_kind   ::= "undoable" | "pivot" | "retryable"
+step_option ::= "level" "(" data_level ")" | "allow_weaker"
+data_level  ::= "unchecked" | "fresh" | "unfinal" | "unsettled" | "final_settled"
 
 pattern ::= 
     | "_"

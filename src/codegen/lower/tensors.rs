@@ -27,6 +27,13 @@ fn lower_spawn_region<'c>(
     gen: &mut MeliorGenerator<'c>,
     block: melior::ir::BlockRef<'c, 'c>,
 ) -> Result<(Value<'c, 'c>, Type<'c>, melior::ir::BlockRef<'c, 'c>), LowerError> {
+    // The driver refuses a program with a step on a chain before it generates code.
+    if this.step.is_some() {
+        return Err(LowerError::from(format!(
+            "the step on a chain at line {} cannot be compiled yet",
+            this.span.line
+        )));
+    }
     // A region whose `across` loops run on blocks and lanes. The host computes its launch shape
     // before the region starts.
     gen.spawns += 1;

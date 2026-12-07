@@ -1,0 +1,39 @@
+//===- a_chain_step_in_a_closure_or_a_task.vx - Vx Compiler -----*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// The compiler cannot tell when a closure or a task runs, so it cannot tell where a step in
+// one comes in the saga. A step on a chain cannot be in either.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  let later = || -> void {
+    // CHECK: Error[E6044] at {{.*}}a_chain_step_in_a_closure_or_a_task.vx:23:5: a step on a chain cannot be in a closure, a task or another `spawn`, because the compiler cannot find its place in the saga
+    spawn on(Chain::Base) undoable level(fresh) {
+      let locked : u64 = 100;
+    }
+  };
+  later();
+  tasks {
+    let job = spawn {
+      // CHECK: Error[E6044] at {{.*}}a_chain_step_in_a_closure_or_a_task.vx:31:7: a step on a chain cannot be in a closure, a task or another `spawn`, because the compiler cannot find its place in the saga
+      spawn on(Chain::Base) undoable level(fresh) {
+        let released : u64 = 100;
+      }
+    };
+    job.join();
+  }
+  return 0;
+}
+// CHECK: 2 error(s) emitted

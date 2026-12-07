@@ -2735,8 +2735,12 @@ impl<'a> TypeChecker<'a> {
                 ret,
                 span,
                 arrivals,
+                step,
             }) => {
                 let spawn_span = *span;
+                // `saga.rs` checks a step on a chain and the chain it names. A chain is not a
+                // device, so the device rules below do not apply to it.
+                let on_chain = step.is_some();
                 let mut actual_top = top.clone();
                 if actual_top == Topology::Current {
                     if !self.speculating {
@@ -2773,14 +2777,19 @@ impl<'a> TypeChecker<'a> {
                     *arrivals = Some((count, shared));
                 }
 
-                let no_device = self.declared_device_problem(&actual_top);
+                let no_device = if on_chain {
+                    None
+                } else {
+                    self.declared_device_problem(&actual_top)
+                };
                 if let Some(why) = &no_device {
                     self.errors.error_with_code(
                         crate::diagnostic::DiagnosticCode::E6025,
                         format!("`spawn on({actual_top})` names no device: {why}"),
                         Some(crate::diagnostic::SourceSpan::from_ast_span(&spawn_span)),
                     );
-                } else if let Some(why) = self.device_with_no_gpu(&actual_top) {
+                } else if let Some(why) = self.device_with_no_gpu(&actual_top).filter(|_| !on_chain)
+                {
                     self.errors.error_with_code(
                         crate::diagnostic::DiagnosticCode::E6042,
                         format!("`spawn on({actual_top})`: {why}"),
@@ -2792,7 +2801,9 @@ impl<'a> TypeChecker<'a> {
                 // registered descriptor (not declared via `Topology <Name> { ... }` and not
                 // registered by a plugin) is often a misspelled built-in. Warn; it still
                 // compiles with host-like placement.
-                if let (Topology::Custom(name, _), None) = (&actual_top, &no_device) {
+                if let (Topology::Custom(name, _), None, false) =
+                    (&actual_top, &no_device, on_chain)
+                {
                     if self
                         .transfer_cost_graph
                         .descriptor(&crate::syntax::TopologyKind::Custom(name.clone()))
@@ -3008,11 +3019,12 @@ impl<'a> TypeChecker<'a> {
                 // as host-local. A void spawn (no result) has nothing to locate; a result the
                 // body already produced as `Pinned<..>` is already located, so don't re-wrap.
                 // Nor a tensor from outside the region: it is where it was, and keeps its type
-                // so the variable it moves to owns it and drops it.
-                if has_ret
-                    && !matches!(ret_ty, Type::Pinned(..))
-                    && !(hands_out_outside && matches!(ret_ty, Type::Tensor(..)))
-                {
+                // so the variable it moves to owns it and drops it. Nor the result of a step on a
+                // chain: it goes back to the program.
+                let keeps_its_type = on_chain
+                    || matches!(ret_ty, Type::Pinned(..))
+                    || (hands_out_outside && matches!(ret_ty, Type::Tensor(..)));
+                if has_ret && !keeps_its_type {
                     Type::Pinned(Box::new(ret_ty), (*top).clone())
                 } else {
                     ret_ty

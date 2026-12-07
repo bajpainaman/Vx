@@ -230,10 +230,30 @@ pub struct TopologyDescriptor {
     /// device `i`. `None` is one device. The built-in topologies have none, and their own index
     /// rules.
     pub count: Option<u64>,
+    /// The CAIP-2 id of the chain that this topology is -- `chain: "eip155:8453"` in the
+    /// declaration. Code runs on a chain only as a step of a saga (`spawn on(Chain::X) ..`).
+    /// `None` when the topology is not a chain.
+    pub chain: Option<crate::symbol::Symbol>,
 }
 
 /// The largest `count:` a topology can declare.
 pub const MAX_TOPOLOGY_COUNT: u64 = 65536;
+
+/// Whether `id` is a CAIP-2 chain id: a namespace of 3 to 8 lowercase letters, digits or `-`,
+/// a colon, and a reference of 1 to 32 letters, digits, `-` or `_`. `eip155:8453` is Base.
+pub fn is_caip2_chain_id(id: &str) -> bool {
+    let Some((namespace, reference)) = id.split_once(':') else {
+        return false;
+    };
+    (3..=8).contains(&namespace.len())
+        && namespace
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && (1..=32).contains(&reference.len())
+        && reference
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
 
 /// What a level of a launch is, given by its place in `levels:`: the first is a block, the last
 /// a lane, and a middle one a subgroup.
@@ -314,7 +334,9 @@ pub fn descriptor_coherence(
         || graph
             .transfer_path(&MemorySpace::CPUDRAM, &desc.default_space)
             .is_some();
-    if !reachable {
+    // The memory of a chain is the state of the chain. A step reads and writes it, and no
+    // `transfer` from the host reaches it.
+    if !reachable && desc.chain.is_none() {
         issues.push(CoherenceIssue::MemoryUnreachableFromHost);
     }
     issues
@@ -1032,6 +1054,7 @@ pub(crate) fn builtin_descriptors() -> HashMap<crate::syntax::TopologyKind, Topo
             levels: None,
             offload,
             count: None,
+            chain: None,
         }
     };
 
@@ -1963,6 +1986,7 @@ mod tests {
             levels: None,
             offload: false,
             count: Some(2),
+            chain: None,
         };
         let ids = declared_dispatch_ids(&name, Some(2));
         let gpu = |i| topology_dispatch_id(&Topology::gpu(i));
@@ -1989,6 +2013,7 @@ mod tests {
             levels: None,
             offload: false,
             count: Some(2),
+            chain: None,
         };
         // `VX_TOPO_SPIRV_BASE` in include/vx_hardware_runtime.h, pinned here so moving this device
         // is a decision rather than a side effect of the NUMA band moving.
@@ -2452,6 +2477,7 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         let mut g = TransferCostGraph::default();
         g.apply_descriptor_edges(&desc);
@@ -2489,6 +2515,7 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         let mut g = TransferCostGraph::default();
         g.apply_descriptor_edges(&desc);
@@ -2531,6 +2558,7 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         let mut g = TransferCostGraph::default();
         g.apply_descriptor_edges(&desc);
@@ -2784,6 +2812,7 @@ mod tests {
                 levels: None,
                 offload: false,
                 count: None,
+                chain: None,
             },
             place: Default::default(),
         }
@@ -2870,6 +2899,7 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         graph.apply_descriptor_edges(&desc);
         graph.precompute_costs();
@@ -2905,6 +2935,7 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         graph.apply_descriptor_edges(&desc);
         graph.precompute_costs();
@@ -2928,10 +2959,19 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         assert!(
             descriptor_coherence(&bad, &graph).contains(&CoherenceIssue::MemoryUnreachableFromHost)
         );
+
+        // The memory of a chain is the state of the chain. A step reads and writes it, and no
+        // `transfer` from the host reaches it, so the island is coherent for a chain.
+        let chain = TopologyDescriptor {
+            chain: Some(crate::symbol::Symbol::from("eip155:8453")),
+            ..bad.clone()
+        };
+        assert!(descriptor_coherence(&chain, &graph).is_empty());
 
         // default_space not in visibility -> DefaultNotVisible.
         let bad2 = TopologyDescriptor {
@@ -2944,6 +2984,7 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         assert!(descriptor_coherence(&bad2, &graph).contains(&CoherenceIssue::DefaultNotVisible));
 
@@ -2958,6 +2999,7 @@ mod tests {
             levels: None,
             offload: false,
             count: None,
+            chain: None,
         };
         assert!(descriptor_coherence(&good, &graph).is_empty());
     }
@@ -3065,6 +3107,7 @@ mod tests {
                     levels: None,
                     offload: false,
                     count: None,
+                    chain: None,
                 },
             );
         }
@@ -3098,6 +3141,7 @@ mod tests {
                 levels: None,
                 offload: false,
                 count: None,
+                chain: None,
             },
         };
 

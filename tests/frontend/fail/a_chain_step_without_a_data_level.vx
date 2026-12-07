@@ -1,0 +1,41 @@
+//===- a_chain_step_without_a_data_level.vx - Vx Compiler -------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// Every step says the lowest data level that it can read. Only the pivot has a default,
+// `final_settled`. The undoable step and the retryable step here say nothing.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+Memory SOLANA {
+  scope: device
+}
+Topology Solana {
+  memory: Memory::SOLANA, chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+}
+
+fn main() -> i32 {
+  // CHECK: Error[E6045] at {{.*}}a_chain_step_without_a_data_level.vx:29:3: this `undoable` step does not say which data it can read. Give the lowest data level, for example `level(fresh)`
+  spawn on(Chain::Base) undoable {
+    let locked : u64 = 100;
+  }
+  spawn on(Chain::Solana) pivot {
+    let paid : u64 = 100;
+  }
+  // CHECK: Error[E6045] at {{.*}}a_chain_step_without_a_data_level.vx:36:3: this `retryable` step does not say which data it can read. Give the lowest data level, for example `level(fresh)`
+  spawn on(Chain::Base) retryable {
+    let released : u64 = 100;
+  }
+  return 0;
+}
+// CHECK: 2 error(s) emitted

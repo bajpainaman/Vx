@@ -76,6 +76,78 @@ impl<'a> Parser<'a> {
         Ok(topology)
     }
 
+    /// `Chain::Base` in `spawn on(..)`: a topology whose declaration has a `chain:` field. The
+    /// checker finds out whether `Base` is one (E6043).
+    pub(crate) fn parse_chain_name(&mut self) -> ParseResult<'a, Topology> {
+        self.advance();
+        self.consume(&TokenType::DoubleColon, "Expected '::' after 'Chain'")?;
+        let token = self.advance();
+        match &token.kind {
+            TokenType::Identifier(s) => Ok(Topology::Custom(crate::symbol::Symbol::from(*s), None)),
+            _ => Err(self.error_at(token, "Expected the name of a chain after `Chain::`")),
+        }
+    }
+
+    /// What follows `spawn on(Chain::X)`: the kind of the step, and then `level(..)` and
+    /// `allow_weaker` in any order, as in `pivot level(fresh) allow_weaker`.
+    pub(crate) fn parse_chain_step(&mut self) -> ParseResult<'a, ChainStep> {
+        let token = self.peek();
+        let kind = match &token.kind {
+            TokenType::Identifier(s) => StepKind::from_name(s),
+            _ => None,
+        };
+        let Some(kind) = kind else {
+            return Err(self.error_at(
+                token,
+                "a step on a chain says which kind of step it is: `undoable`, `pivot` or \
+                 `retryable`",
+            ));
+        };
+        self.advance();
+        let mut step = ChainStep {
+            kind,
+            level: None,
+            allow_weaker: false,
+        };
+        loop {
+            let token = self.peek();
+            match &token.kind {
+                TokenType::Identifier(s) if *s == "level" => {
+                    if step.level.is_some() {
+                        return Err(self.error_at(token, "this step gives `level(..)` twice"));
+                    }
+                    self.advance();
+                    self.consume(&TokenType::LeftParen, "Expected '(' after 'level'")?;
+                    let name = self.advance();
+                    let level = match &name.kind {
+                        TokenType::Identifier(s) => DataLevel::from_name(s),
+                        _ => None,
+                    };
+                    let Some(level) = level else {
+                        return Err(self.error_at(
+                            name,
+                            &format!(
+                                "`level(..)` takes a data level: `unchecked`, `fresh`, `unfinal`, \
+                                 `unsettled` or `final_settled`, not `{}`",
+                                name.kind
+                            ),
+                        ));
+                    };
+                    self.consume(&TokenType::RightParen, "Expected ')' after the data level")?;
+                    step.level = Some(level);
+                }
+                TokenType::Identifier(s) if *s == "allow_weaker" => {
+                    if step.allow_weaker {
+                        return Err(self.error_at(token, "this step gives `allow_weaker` twice"));
+                    }
+                    self.advance();
+                    step.allow_weaker = true;
+                }
+                _ => return Ok(step),
+            }
+        }
+    }
+
     /// `parse_topology`, but `Topology::Any` is allowed. Only the `on` clause of a function
     /// gives it a meaning.
     pub(crate) fn parse_topology_or_any(&mut self) -> ParseResult<'a, Topology> {

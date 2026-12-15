@@ -1,0 +1,24 @@
+//===- main_on_a_chain.vx - Vx Compiler -------------------------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// Code runs on a chain only as a step of a saga. This `main` says that it runs on the chain
+// `Base`, and it has no step, so the compiler refuses it.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() on Topology::Base -> i32 {
+  return 0;
+}
+// CHECK: Error[E6043] at {{.*}}main_on_a_chain.vx:20:4: `Base` is a chain, so a function cannot run on it
+// CHECK: 1 error(s) emitted

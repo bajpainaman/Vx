@@ -1,0 +1,43 @@
+//===- a_pivot_on_the_right_of_and.vx - Vx Compiler -------------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A saga runs its pivot exactly once. This program runs steps on Base and on Solana, and its
+// pivot is on the right of `&&`. When `flag` is not 1, `&&` skips its right side, and the
+// program runs steps on two chains and no pivot. So the compiler refuses it.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+Memory SOLANA {
+  scope: device
+}
+Topology Solana {
+  memory: Memory::SOLANA, chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+}
+
+fn main() -> i32 {
+  let flag : i32 = 1;
+  spawn on(Chain::Base) undoable level(fresh) {
+    let locked : u64 = 100;
+  }
+  let paid = flag == 1 && spawn on(Chain::Solana) pivot {
+    let done : bool = true;
+    done
+  };
+  spawn on(Chain::Base) retryable level(fresh) {
+    let released : u64 = 100;
+  }
+  return 0;
+}
+// CHECK: Error[E6044] at {{.*}}a_pivot_on_the_right_of_and.vx:33:27: the pivot is in a branch of an `if` or a `match`, or on the right of `&&` or `||`, so a run can skip it
+// CHECK: 1 error(s) emitted

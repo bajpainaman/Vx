@@ -225,6 +225,9 @@ jobs:
           tests/frontend/fail/a_level_follows_the_data.vx
           tests/frontend/fail/an_undoable_step_after_a_retryable_step.vx
           tests/frontend/fail/a_pivot_in_a_loop.vx
+          tests/frontend/fail/a_pivot_in_one_arm_of_a_match.vx
+          tests/frontend/fail/a_pivot_in_one_branch_of_an_if.vx
+          tests/frontend/fail/a_pivot_on_the_right_of_and.vx
           tests/frontend/fail/a_pivot_with_a_lower_level_and_no_flag.vx
           tests/frontend/fail/a_saga_on_two_chains_without_a_pivot.vx
           tests/frontend/fail/a_saga_with_two_pivots.vx
@@ -232,14 +235,17 @@ jobs:
           tests/frontend/fail/a_step_on_a_topology_that_is_not_a_chain.vx
           tests/frontend/fail/a_step_reads_data_below_its_level.vx
           tests/frontend/fail/a_variable_that_a_step_changes_holds_data_at_its_level.vx
+          tests/frontend/fail/an_undoable_step_from_a_macro_after_a_retryable_step.vx
           tests/frontend/fail/chain_steps_out_of_saga_order.vx
+          tests/frontend/fail/main_on_a_chain.vx
           tests/frontend/pass/a_program_on_one_chain_needs_no_pivot.vx
           tests/frontend/pass/a_saga_on_two_chains_with_one_pivot.vx
           tests/frontend/pass/a_step_reads_its_own_variable_of_the_same_name.vx
           tests/frontend/pass/a_step_reads_weaker_data_with_allow_weaker.vx
+          tests/frontend/pass/an_undoable_step_from_a_macro_before_a_retryable_step.vx
           EOF
           echo "$count saga checks passed"
-          test "$count" -eq 23
+          test "$count" -eq 29
 
       # Generated programs, each run on both code generators and as a Rust twin. A program
       # whose output differs, or that does not free everything it allocates, fails the build.

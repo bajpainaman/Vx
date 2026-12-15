@@ -1,0 +1,37 @@
+//===- an_undoable_step_from_a_macro_after_a_retryable_step.vx --*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// Every undoable step of a saga comes before every retryable step. Here `lock!()` makes an
+// undoable step, and `main` calls it after a retryable step. The macro is written above `main`,
+// but the step runs where `main` calls it, so the compiler refuses the order.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+macro_rules lock { () => {
+    spawn on(Chain::Base) undoable level(fresh) {
+      let locked : u64 = 100;
+      locked
+    }
+  }; }
+
+fn main() -> i32 {
+  let released = spawn on(Chain::Base) retryable level(fresh) {
+    let r : u64 = 100;
+    r
+  };
+  let locked = lock!();
+  return 0;
+}
+// CHECK: Error[E6044] at {{.*}}an_undoable_step_from_a_macro_after_a_retryable_step.vx:22:5: this `undoable` step can run after the `retryable` step at line 29
+// CHECK: 1 error(s) emitted

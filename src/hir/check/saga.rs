@@ -85,8 +85,23 @@ pub fn check_saga(
             .and_then(|t| t.descriptor.chain.clone())
     };
 
-    // Every step, in the order of the source. E6043 for a spawn on a chain that is not a step,
-    // and for a step on a topology that is not a chain.
+    // A function on a chain would run its whole body there, outside the saga.
+    if let Some(name) = custom_name(&func.topology) {
+        if chain_of(name).is_some() {
+            errors.error_with_code(
+                DiagnosticCode::E6043,
+                format!(
+                    "`{name}` is a chain, so a function cannot run on it. Remove \
+                     `on Topology::{name}`, and put the code for the chain in a step, such as \
+                     `spawn on(Chain::{name}) undoable level(fresh) {{ .. }}`"
+                ),
+                Some(at(&func.span)),
+            );
+        }
+    }
+
+    // Every step, in the order of the program after macro expansion. E6043 for a spawn on a
+    // chain that is not a step, and for a step on a topology that is not a chain.
     let mut steps: Vec<Step> = Vec::new();
     visit_exprs(&func.body, &mut |e| {
         let Expr::SpawnOn(spawn) = e else { return };
@@ -312,6 +327,32 @@ fn check_shape(body: &[Statement], steps: &[Step], errors: &mut DiagnosticsVec) 
             Some(at(&pivot.span)),
         );
     }
+    let mut branched: HashSet<Place> = HashSet::new();
+    visit_exprs(body, &mut |e| match e {
+        Expr::If(i) => {
+            spawns_in(&i.then_block, None, &mut branched);
+            if let Some(b) = &i.else_block {
+                spawns_in(b, None, &mut branched);
+            }
+        }
+        Expr::Match(m) => {
+            for arm in &m.arms {
+                spawns_in(&arm.body, None, &mut branched);
+            }
+        }
+        // `a && b` and `a || b` skip `b` when `a` gives the result.
+        Expr::LogicalOp(l) => spawns_in(&[], Some(&l.rhs), &mut branched),
+        _ => {}
+    });
+    if branched.contains(&place(&pivot.span)) {
+        errors.error_with_code(
+            DiagnosticCode::E6044,
+            "the pivot is in a branch of an `if` or a `match`, or on the right of `&&` or `||`, \
+             so a run can skip it. A saga has exactly one pivot, and every run of the saga runs \
+             it",
+            Some(at(&pivot.span)),
+        );
+    }
     let mut after = false;
     for s in steps {
         match (s.step.kind, after) {
@@ -349,13 +390,21 @@ fn check_order_without_a_pivot(
         .iter()
         .filter(|s| s.step.kind == StepKind::Retryable)
         .collect();
-    let Some(first) = retryable.first() else {
+    // `steps` is in the order of the program after macro expansion. The line of a step from a
+    // macro is a line of the macro, so it does not give the order.
+    let Some(first_index) = steps
+        .iter()
+        .position(|s| s.step.kind == StepKind::Retryable)
+    else {
         return;
     };
-    for s in steps.iter().filter(|s| s.step.kind == StepKind::Undoable) {
-        let comes_after = (s.span.line, s.span.column) > (first.span.line, first.span.column);
-        let before = if comes_after {
-            Some(*first)
+    let first = &steps[first_index];
+    for (index, s) in steps.iter().enumerate() {
+        if s.step.kind != StepKind::Undoable {
+            continue;
+        }
+        let before = if index > first_index {
+            Some(first)
         } else {
             // In a loop, the next pass runs this step after each retryable step of the loop.
             loops

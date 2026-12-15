@@ -1,0 +1,38 @@
+//===- a_saga_on_two_chains_without_a_pivot.vx - Vx Compiler ----*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A program that runs steps on two chains must mark one step as the pivot: the one step that
+// cannot be undone. This program runs steps on Base and on Solana, and none of them is the
+// pivot.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+Memory SOLANA {
+  scope: device
+}
+Topology Solana {
+  memory: Memory::SOLANA, chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+}
+
+fn main() -> i32 {
+  // CHECK: Error[E6044] at {{.*}}a_saga_on_two_chains_without_a_pivot.vx:30:3: this program runs steps on more than one chain (`Base`, `Solana`), but none of its steps is the pivot. Mark the one step that cannot be undone with `pivot`
+  spawn on(Chain::Base) undoable level(unsettled) {
+    let locked : u64 = 100;
+  }
+  spawn on(Chain::Solana) undoable level(unsettled) {
+    let paid : u64 = 100;
+  }
+  return 0;
+}
+// CHECK: 1 error(s) emitted

@@ -852,6 +852,14 @@ impl CompilerDriver {
         if self.options.action == Action::Audit {
             return Ok(());
         }
+        // The compiler checks a saga, but no code generator makes code for a chain yet.
+        if let Some(step) = crate::hir::check::saga::first_chain_step(&main_ast) {
+            return Err(format!(
+                "'{filename}' has a step on a chain at line {}. The compiler checks steps on \
+                 chains, but it cannot compile them yet. Use `--print-ast` to check the program",
+                step.line
+            ));
+        }
 
         self.run_codegen(
             main_ast,
@@ -1003,6 +1011,7 @@ impl CompilerDriver {
                     levels: None,
                     offload: false,
                     count: None,
+                    chain: None,
                 },
                 place: Default::default(),
             }],

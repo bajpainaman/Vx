@@ -22,7 +22,7 @@ the test suite has one, a program that triggers it.
 - [Type Errors](#type-errors) — `E3001`–`E3072` (70 codes)
 - [Borrow/Ownership Errors](#borrowownership-errors) — `E4001`–`E4017` (17 codes)
 - [Safety Errors](#safety-errors) — `E5001`–`E5005` (5 codes)
-- [Topology/Hardware Errors](#topologyhardware-errors) — `E6001`–`E6042` (42 codes)
+- [Topology/Hardware Errors](#topologyhardware-errors) — `E6001`–`E6045` (45 codes)
 - [Tensor/Math Errors](#tensormath-errors) — `E7001`–`E7004` (4 codes)
 - [Contract/Verification Errors](#contractverification-errors) — `E8001`–`E8016` (16 codes)
 
@@ -258,6 +258,9 @@ Raised by the placement and capacity rules — the checks that make Vx different
 | [`E6040`](/errors/E6040/) | A channel of tensors in a memory with a capacity, with a room that is not known at compile time. The channel can hold that many tensors at once, so the working set has no bound. Downgraded to W1028 when the space is declared `overcommit`. |
 | [`E6041`](/errors/E6041/) | A function that makes a channel of tensors in a memory with a capacity, and returns an end of that channel. The room of the channel is counted in the function that calls `channel`, only until that function returns. |
 | [`E6042`](/errors/E6042/) | Code on device 1 or a later device of a declared GPU (`arch: nvptx64` with `count:`). The CUDA runtime gets only device 0 of a declared GPU, and the memory of every device is on GPU 0, so the code has no GPU to run on yet. Run it on device 0. |
+| [`E6043`](/errors/E6043/) | A spawn on a chain that is not a step, or a step on a topology that is not a chain. A chain is a topology with a `chain:` field, and code runs on it only as a step of a saga: `spawn on(Chain::X) undoable level(fresh) { .. }`. |
+| [`E6044`](/errors/E6044/) | A saga with the wrong shape. A program with steps on two or more chains has exactly one pivot, and no program has two. The steps before the pivot are `undoable`, the steps after it are `retryable`, and the pivot is not in a loop. With no pivot, the `undoable` steps come first. Every step is in `main`, outside closures, tasks and other spawns. |
+| [`E6045`](/errors/E6045/) | A data level that a step does not give or does not meet. An `undoable` or a `retryable` step gives its level with `level(..)`. A pivot reads `final_settled` data, and a lower level needs `allow_weaker`. A step that reads data below its level needs `allow_weaker` too: the result of a step is data at the level of that step. |
 
 ## Tensor/Math Errors
 
@@ -295,4 +298,4 @@ Raised when a `requires`, `ensures` or `invariant` clause cannot be discharged, 
 
 ______________________________________________________________________
 
-204 diagnostics.
+207 diagnostics.

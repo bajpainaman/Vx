@@ -157,6 +157,9 @@ pub struct SpawnOnExpr {
         crate::syntax::MemorySpace,
         Option<crate::syntax::MemorySpace>,
     )>,
+    /// For `spawn on(Chain::X) undoable level(fresh) { .. }`: the kind of the step and the data
+    /// level that it reads. `None` for a spawn on a device. See `docs/lang/chain_steps.md`.
+    pub step: Option<ChainStep>,
 }
 impl SpawnOnExpr {
     pub fn new(top: Topology, stmts: Vec<Statement>, ret: Option<Box<Expr>>, span: Span) -> Self {
@@ -166,6 +169,100 @@ impl SpawnOnExpr {
             ret,
             span,
             arrivals: None,
+            step: None,
+        }
+    }
+}
+
+/// How settled the data from a chain is, lowest first. The derive gives the order. The runtime
+/// that runs a saga checks the level of the data again when it runs each step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DataLevel {
+    /// Seen, but not checked.
+    Unchecked,
+    /// At the head of the chain. The block can still change.
+    Fresh,
+    /// In a checked block that is not final.
+    Unfinal,
+    /// Final on its chain, but the runtime that runs the saga has not settled it yet.
+    Unsettled,
+    /// Final on its chain and settled by the runtime that runs the saga.
+    FinalSettled,
+}
+
+impl DataLevel {
+    /// All the levels, lowest first.
+    pub const ALL: [DataLevel; 5] = [
+        DataLevel::Unchecked,
+        DataLevel::Fresh,
+        DataLevel::Unfinal,
+        DataLevel::Unsettled,
+        DataLevel::FinalSettled,
+    ];
+
+    /// The name of the level in source, as in `level(final_settled)`.
+    pub fn name(self) -> &'static str {
+        match self {
+            DataLevel::Unchecked => "unchecked",
+            DataLevel::Fresh => "fresh",
+            DataLevel::Unfinal => "unfinal",
+            DataLevel::Unsettled => "unsettled",
+            DataLevel::FinalSettled => "final_settled",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<DataLevel> {
+        DataLevel::ALL.into_iter().find(|l| l.name() == name)
+    }
+}
+
+/// The kind of a step of a saga. A saga has undoable steps, then one pivot, then retryable steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StepKind {
+    /// A step that a later failure can undo.
+    Undoable,
+    /// The one step that cannot be undone. After it, the saga only goes forward.
+    Pivot,
+    /// A step that runs again until it succeeds.
+    Retryable,
+}
+
+impl StepKind {
+    /// The name of the kind in source.
+    pub fn name(self) -> &'static str {
+        match self {
+            StepKind::Undoable => "undoable",
+            StepKind::Pivot => "pivot",
+            StepKind::Retryable => "retryable",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<StepKind> {
+        [StepKind::Undoable, StepKind::Pivot, StepKind::Retryable]
+            .into_iter()
+            .find(|k| k.name() == name)
+    }
+}
+
+/// What `spawn on(Chain::X)` says after the parenthesis: the kind of the step, the lowest data
+/// level that it reads, and whether it may read data below that level.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChainStep {
+    pub kind: StepKind,
+    /// The level in `level(..)`, or `None` when the step does not give one.
+    pub level: Option<DataLevel>,
+    /// `allow_weaker`: the step may read data below its level. It has no lowest level.
+    pub allow_weaker: bool,
+}
+
+impl ChainStep {
+    /// The lowest data level that the step reads. A pivot cannot be undone, so without
+    /// `level(..)` it reads `final_settled` data. Another step has no default.
+    pub fn required_level(&self) -> Option<DataLevel> {
+        match (self.level, self.kind) {
+            (Some(level), _) => Some(level),
+            (None, StepKind::Pivot) => Some(DataLevel::FinalSettled),
+            (None, _) => None,
         }
     }
 }
@@ -2042,6 +2139,7 @@ impl Expr {
                 ret: e.ret.as_ref().map(|r| Box::new(r.substitute(mapping))),
                 span: e.span,
                 arrivals: e.arrivals.clone(),
+                step: e.step.clone(),
             }),
             Expr::TaskBlock(e) => Expr::TaskBlock(TaskBlockExpr {
                 kind: e.kind,

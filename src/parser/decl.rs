@@ -484,6 +484,7 @@ impl<'a> Parser<'a> {
         let mut offload = false;
         let mut levels: Option<Vec<crate::arch::Level>> = None;
         let mut count: Option<u64> = None;
+        let mut chain: Option<crate::symbol::Symbol> = None;
 
         while !self.check(&TokenType::RightBrace) && !self.check(&TokenType::Eof) {
             // `transfer Memory::<From> -> Memory::<To> : <cost> [relaxed|sync]` -- a declared
@@ -653,6 +654,33 @@ impl<'a> Parser<'a> {
                         }
                     };
                 }
+                // The topology is a chain, named by its CAIP-2 id. Code runs on it only as a
+                // step of a saga: `spawn on(Chain::<Name>) undoable { .. }`.
+                "chain" => {
+                    let token = self.advance();
+                    let id = match &token.kind {
+                        TokenType::StringLiteral(s) if crate::arch::is_caip2_chain_id(s) => {
+                            s.to_string()
+                        }
+                        TokenType::StringLiteral(s) => {
+                            return Err(self.error_at(
+                                token,
+                                &format!(
+                                    "`chain:` takes the CAIP-2 id of the chain, such as \
+                                     \"eip155:8453\", not \"{s}\""
+                                ),
+                            ))
+                        }
+                        _ => {
+                            return Err(self.error_at(
+                                token,
+                                "`chain:` takes the CAIP-2 id of the chain in quotes, such as \
+                                 \"eip155:8453\"",
+                            ))
+                        }
+                    };
+                    chain = Some(crate::symbol::Symbol::from(id.as_str()));
+                }
                 other => return Err(self.error(&format!("Unknown topology field '{}'", other))),
             }
             self.match_token(&TokenType::Comma);
@@ -697,6 +725,7 @@ impl<'a> Parser<'a> {
                 levels,
                 offload,
                 count,
+                chain,
             },
         })
     }
@@ -2621,6 +2650,7 @@ fn distributed_matmul(a: Ref<Tensor<f32, [?, ?]>, Memory::CPU_DRAM>, b: Ref<Tens
                     ret: _,
                     span: _,
                     arrivals: _,
+                    step: _,
                 })),
             span: _,
         }) = &func.body[0]
@@ -3005,6 +3035,7 @@ fn distributed_matmul(a: Ref<Tensor<f32, [?, ?]>, Memory::CPU_DRAM>, b: Ref<Tens
                     ret: _,
                     span: _,
                     arrivals: _,
+                    step: _,
                 })),
             span: _,
         }) = &func.body[0]

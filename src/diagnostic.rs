@@ -849,6 +849,20 @@ pub enum DiagnosticCode {
     /// CUDA runtime gets only device 0 of a declared GPU, and the memory of every device is on
     /// GPU 0, so the code has no GPU to run on yet. Run it on device 0.
     E6042,
+    /// A spawn on a chain that is not a step, or a step on a topology that is not a chain. A chain
+    /// is a topology with a `chain:` field, and code runs on it only as a step of a saga:
+    /// `spawn on(Chain::X) undoable level(fresh) { .. }`.
+    E6043,
+    /// A saga with the wrong shape. A program with steps on two or more chains has exactly one
+    /// pivot, and no program has two. The steps before the pivot are `undoable`, the steps after
+    /// it are `retryable`, and the pivot is not in a loop. With no pivot, the `undoable` steps
+    /// come first. Every step is in `main`, outside closures, tasks and other spawns.
+    E6044,
+    /// A data level that a step does not give or does not meet. An `undoable` or a `retryable`
+    /// step gives its level with `level(..)`. A pivot reads `final_settled` data, and a lower
+    /// level needs `allow_weaker`. A step that reads data below its level needs `allow_weaker`
+    /// too: the result of a step is data at the level of that step.
+    E6045,
 
     // --- Tensor/Math Errors (E7xxx) ---
     /// Matmul dimension mismatch

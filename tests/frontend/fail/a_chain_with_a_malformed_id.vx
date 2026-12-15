@@ -1,0 +1,23 @@
+//===- a_chain_with_a_malformed_id.vx - Vx Compiler ------------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// The `chain:` field gives the CAIP-2 id of a chain: a namespace, a colon and a reference,
+// such as "eip155:8453" for Base. "base" has no colon.
+
+Memory BASE {
+  scope: device
+}
+// CHECK: Error at {{.*}}a_chain_with_a_malformed_id.vx:18:32: `chain:` takes the CAIP-2 id of the chain, such as "eip155:8453", not "base"
+Topology Base {
+  memory: Memory::BASE, chain: "base"
+}
+
+fn main() -> i32 {
+  return 0;
+}

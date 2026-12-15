@@ -1,0 +1,33 @@
+//===- a_step_reads_its_own_variable_of_the_same_name.vx - Vx Compiler -*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: vxc %s --print-ast 2>&1 | FileCheck %s
+// CHECK-NOT: Error
+// CHECK: kind: Pivot
+// CHECK-NOT: Error
+//
+// The pivot declares its own `quote`, so it does not read the `fresh` one of the first step.
+// The check follows the scopes of the program, as the compiler does.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  let quote = spawn on(Chain::Base) undoable level(fresh) {
+    let price : u64 = 7;
+    price
+  };
+  spawn on(Chain::Base) pivot {
+    let quote : u64 = 9;
+    let paid : u64 = quote;
+  }
+  return 0;
+}

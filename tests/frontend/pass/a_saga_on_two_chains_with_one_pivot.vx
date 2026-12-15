@@ -1,0 +1,55 @@
+//===- a_saga_on_two_chains_with_one_pivot.vx - Vx Compiler -----*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: vxc %s --print-ast 2>&1 | FileCheck %s
+// CHECK-NOT: Error
+// CHECK: kind: Undoable
+// CHECK: kind: Pivot
+// CHECK: kind: Retryable
+// CHECK-NOT: Error
+//
+// A program that runs steps on two chains is a saga: steps that can be undone, then one pivot
+// that cannot be undone, then steps that run again until they succeed. This program has
+// exactly one pivot, so the compiler accepts it. The pivot reads the price, which is at its own
+// level, `final_settled`. The last step reads the lock, which is at level `unsettled`, and
+// needs only `fresh` data.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+Memory SOLANA {
+  scope: device
+}
+Topology Solana {
+  memory: Memory::SOLANA, chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+}
+
+fn main() -> i32 {
+  // Read a settled price on Base.
+  let price = spawn on(Chain::Base) undoable level(final_settled) {
+    let settled : u64 = 100;
+    settled
+  };
+  // Lock the funds on Base. If a later step fails, the saga undoes the lock.
+  let locked = spawn on(Chain::Base) undoable level(unsettled) {
+    let amount : u64 = price;
+    amount
+  };
+  // Pay on Solana. This step cannot be undone.
+  spawn on(Chain::Solana) pivot {
+    let paid : u64 = price;
+  }
+  // Release the lock on Base. This step runs again until it succeeds.
+  spawn on(Chain::Base) retryable level(fresh) {
+    let released : u64 = locked;
+  }
+  return 0;
+}

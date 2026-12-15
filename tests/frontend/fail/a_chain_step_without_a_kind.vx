@@ -1,0 +1,25 @@
+//===- a_chain_step_without_a_kind.vx - Vx Compiler ------------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A spawn on a chain is a step of a saga, so it says which kind of step it is.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  // CHECK: Error at {{.*}}a_chain_step_without_a_kind.vx:21:25: a step on a chain says which kind of step it is: `undoable`, `pivot` or `retryable`
+  spawn on(Chain::Base) level(fresh) {
+    let locked : u64 = 100;
+  }
+  return 0;
+}

@@ -44,6 +44,7 @@ pub mod projection;
 pub mod raw;
 pub mod region_traffic;
 pub mod safe_mlir;
+pub mod saga;
 pub mod subgroup_registers;
 pub mod tasks;
 pub mod thread_safety;

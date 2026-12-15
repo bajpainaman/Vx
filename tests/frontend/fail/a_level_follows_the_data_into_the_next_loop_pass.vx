@@ -1,0 +1,37 @@
+//===- a_level_follows_the_data_into_the_next_loop_pass.vx -------*- Vx -*-===//
+//
+// Part of the Vx Project, under the Apache License v2.0 with LLVM Exceptions.
+// See LICENSE for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+// RUN: not vxc %s 2>&1 | FileCheck %s
+//
+// A loop can give a variable a value on one pass that a step reads on the next pass. Only
+// `main` changes `last`. On the second pass, `previous` holds the result of the first step,
+// so the step in the loop reads data below its own level.
+
+Memory BASE {
+  scope: device
+}
+Topology Base {
+  memory: Memory::BASE, chain: "eip155:8453"
+}
+
+fn main() -> i32 {
+  let quote = spawn on(Chain::Base) undoable level(fresh) {
+    let price : u64 = 7;
+    price
+  };
+  let mut last : u64 = 0;
+  for round in 0..3 {
+    let previous : u64 = last;
+    spawn on(Chain::Base) undoable level(unsettled) {
+      // CHECK: Error[E6045] at {{.*}}a_level_follows_the_data_into_the_next_loop_pass.vx:31:27: this step needs data at level `unsettled`, but `previous` holds data at level `fresh` from the step at line 22. Write `allow_weaker` to let this step read weaker data
+      let earlier : u64 = previous;
+    }
+    last = quote;
+  }
+  return 0;
+}
+// CHECK: 1 error(s) emitted
